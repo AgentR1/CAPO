@@ -89,4 +89,4 @@ python3 -m arft.main_agent_ppo \
     trainer.save_freq=10 \
     trainer.test_freq=5 \
     trainer.max_actor_ckpt_to_keep=2 \
-    trainer.total_epochs=5 "$@"
+    trainer.total_epochs=10 "$@"

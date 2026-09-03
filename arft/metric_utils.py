@@ -12,8 +12,24 @@ def compute_data_metrics(batch: DataProto, use_critic: bool = True) -> dict[str,
     """
     Computes metrics for agent_flow, aggregating step-level metrics into trajectory-level metrics.
     """
-    # 1. Compute standard sequence-level metrics (each sequence is a step in agent_flow)
-    metrics = compute_sequence_data_metrics(batch, use_critic=use_critic)
+    # 1. Compute standard sequence-level metrics (each sequence is a step in agent_flow).
+    # veRL historically places scores, rewards, advantages, and returns under the
+    # ``critic/`` namespace even when no critic is used.  Keep that namespace for
+    # actual value-function diagnostics only.
+    raw_metrics = compute_sequence_data_metrics(batch, use_critic=use_critic)
+    metric_prefixes = {
+        "critic/score/": "train/scores/",
+        "critic/rewards/": "train/rewards/",
+        "critic/advantages/": "train/advantages/",
+        "critic/returns/": "train/returns/",
+    }
+    metrics = {}
+    for key, value in raw_metrics.items():
+        for old_prefix, new_prefix in metric_prefixes.items():
+            if key.startswith(old_prefix):
+                key = new_prefix + key.removeprefix(old_prefix)
+                break
+        metrics[key] = value
 
     if "trajectory_uids" not in batch.non_tensor_batch:
         return metrics
@@ -66,14 +82,13 @@ def compute_data_metrics(batch: DataProto, use_critic: bool = True) -> dict[str,
             "num_steps/mean": traj_num_steps.mean().item(),
             "num_steps/max": traj_num_steps.max().item(),
             "num_steps/min": traj_num_steps.min().item(),
-            # Trajectory-level score
-            "critic/score/trajectory/mean": traj_scores.mean().item(),
-            "critic/score/trajectory/max": traj_scores.max().item(),
-            "critic/score/trajectory/min": traj_scores.min().item(),
-            # Trajectory-level reward
-            "critic/rewards/trajectory/mean": traj_rewards.mean().item(),
-            "critic/rewards/trajectory/max": traj_rewards.max().item(),
-            "critic/rewards/trajectory/min": traj_rewards.min().item(),
+            # Trajectory-level score/reward
+            "train/scores/trajectory/mean": traj_scores.mean().item(),
+            "train/scores/trajectory/max": traj_scores.max().item(),
+            "train/scores/trajectory/min": traj_scores.min().item(),
+            "train/rewards/trajectory/mean": traj_rewards.mean().item(),
+            "train/rewards/trajectory/max": traj_rewards.max().item(),
+            "train/rewards/trajectory/min": traj_rewards.min().item(),
         }
     )
 

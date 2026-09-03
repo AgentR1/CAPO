@@ -28,6 +28,35 @@ Use `OBJ` placeholders only with exact names from Visible Object Referents.
 </tool_call>
 """
 
+# Variant for experiments that explicitly prohibit visible chain-of-thought.
+# The system prompt already disallows prose; this removes the contradictory
+# optional <think> example from the user-facing output contract as well.
+SCIENCEWORLD_NO_THINK_USER_PROMPT = """### Task
+{task_description}
+
+### Earlier Actions
+{action_ledger}
+
+### Recent Interaction History
+{history}
+
+### Current Observation
+{observation}
+
+### Action Templates
+Use `OBJ` placeholders only with exact names from Visible Object Referents.
+{action_templates}
+
+### Visible Object Referents
+{visible_objects}
+
+### Output Format
+Return only one tool call. Do not emit reasoning, explanation, or any text outside the tool call.
+<tool_call>
+{{"name": "env_step", "arguments": {{"command": "one command using the templates and visible referents"}}}}
+</tool_call>
+"""
+
 SCIENCEWORLD_TOOL_SCHEMAS = [{
     "type": "function",
     "function": {

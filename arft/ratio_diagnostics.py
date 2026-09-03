@@ -16,7 +16,7 @@ import torch
 
 
 class RatioDiagnosticsWriter:
-    """Buffer rank-local ``(global_step, L_t, S_t)`` observations and write NPZ shards."""
+    """Buffer rank-local policy-ratio sufficient statistics and write NPZ shards."""
 
     def __init__(self, output_dir: str, flush_every: int = 16):
         self.output_dir = Path(output_dir)
@@ -35,6 +35,11 @@ class RatioDiagnosticsWriter:
         log_ratio_sums: torch.Tensor,
         advantages: torch.Tensor,
         global_step: int | np.ndarray | torch.Tensor,
+        ratio_sums: torch.Tensor | None = None,
+        ratio_sq_sums: torch.Tensor | None = None,
+        ratio_mins: torch.Tensor | None = None,
+        ratio_maxs: torch.Tensor | None = None,
+        clip_fractions: torch.Tensor | None = None,
     ) -> None:
         """Record one policy-loss forward, with all tensors already masked/reduced."""
         n = lengths.numel()
@@ -46,15 +51,23 @@ class RatioDiagnosticsWriter:
             global_steps = np.full(n, global_steps.item(), dtype=np.int64)
         elif global_steps.size != n:
             raise ValueError(f"Expected one global step or {n} per-row values, got {global_steps.size}.")
-        self._records.append(
-            {
-                "call_index": np.full(n, self.call_index, dtype=np.int32),
-                "global_step": global_steps,
-                "length": lengths.detach().to("cpu", dtype=torch.int32).numpy(),
-                "log_ratio_sum": log_ratio_sums.detach().to("cpu", dtype=torch.float32).numpy(),
-                "step_advantage": advantages.detach().to("cpu", dtype=torch.float32).numpy(),
-            }
-        )
+        record = {
+            "call_index": np.full(n, self.call_index, dtype=np.int32),
+            "global_step": global_steps,
+            "length": lengths.detach().to("cpu", dtype=torch.int32).numpy(),
+            "log_ratio_sum": log_ratio_sums.detach().to("cpu", dtype=torch.float32).numpy(),
+            "step_advantage": advantages.detach().to("cpu", dtype=torch.float32).numpy(),
+        }
+        for name, tensor in {
+            "ratio_sum": ratio_sums,
+            "ratio_sq_sum": ratio_sq_sums,
+            "ratio_min": ratio_mins,
+            "ratio_max": ratio_maxs,
+            "ratio_clipfrac_0p2": clip_fractions,
+        }.items():
+            if tensor is not None:
+                record[name] = tensor.detach().to("cpu", dtype=torch.float32).numpy()
+        self._records.append(record)
         self.call_index += 1
         if len(self._records) >= self.flush_every:
             self.flush()

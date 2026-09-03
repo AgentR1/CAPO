@@ -5,6 +5,6 @@
   # own limit stays above that horizon so timeout is not treated as a terminal
   # positive-score episode.
   max_episode_steps: 100
-  env_pool_size: 1
+  env_pool_size: 16
   simplification: "easy"
   success_reward: 10.0

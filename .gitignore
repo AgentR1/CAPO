@@ -44,3 +44,4 @@ outputs/
 /qdrant_url.py
 /scripts/
 test/
+swanlab_sync/

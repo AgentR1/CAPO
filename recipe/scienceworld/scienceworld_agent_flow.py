@@ -10,10 +10,15 @@ from transformers import AutoProcessor, AutoTokenizer
 
 from arft.agent_flow.agent_flow import AgentFlowBase, AgentFlowOutput, AgentFlowStep, register
 from arft.reward_loop import ARFTRewardLoopWorker as RewardLoopWorker
-from recipe.scienceworld.prompts import SCIENCEWORLD_SYSTEM_PROMPT, SCIENCEWORLD_TOOL_SCHEMAS, SCIENCEWORLD_USER_PROMPT
+from recipe.scienceworld.prompts import (
+    SCIENCEWORLD_NO_THINK_USER_PROMPT,
+    SCIENCEWORLD_SYSTEM_PROMPT,
+    SCIENCEWORLD_TOOL_SCHEMAS,
+    SCIENCEWORLD_USER_PROMPT,
+)
 from recipe.scienceworld.utils import (
-    format_action_templates,
     format_action_ledger,
+    format_action_templates,
     format_recent_interactions,
     format_visible_objects,
     get_actor_local_pool,
@@ -86,6 +91,13 @@ class ScienceWorldAgentFlow(AgentFlowBase):
         self.env_pool_size = int(kwargs.get("env_pool_size", 1))
         self.simplification = str(kwargs.get("simplification", ""))
         self.success_reward = float(kwargs.get("success_reward", 10.0))
+        self.prompt_variant = str(kwargs.get("prompt_variant", "standard"))
+        if self.prompt_variant == "standard":
+            self.user_prompt = SCIENCEWORLD_USER_PROMPT
+        elif self.prompt_variant == "no_think":
+            self.user_prompt = SCIENCEWORLD_NO_THINK_USER_PROMPT
+        else:
+            raise ValueError(f"Unsupported ScienceWorld prompt_variant: {self.prompt_variant!r}")
         self.worker_index = int(kwargs.get("agent_flow_worker_index", 0) or 0)
         self.tool_parser = ToolParser.get_tool_parser(
             self.config.actor_rollout_ref.rollout.multi_turn.format, tokenizer
@@ -122,7 +134,7 @@ class ScienceWorldAgentFlow(AgentFlowBase):
                     {"role": "system", "content": SCIENCEWORLD_SYSTEM_PROMPT},
                     {
                         "role": "user",
-                        "content": SCIENCEWORLD_USER_PROMPT.format(
+                        "content": self.user_prompt.format(
                             task_description=task_description,
                             observation=anchor_obs,
                             action_ledger=format_action_ledger(recent_history),
