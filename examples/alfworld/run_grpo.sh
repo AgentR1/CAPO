@@ -27,6 +27,9 @@ ALFWORLD_TRAIN_PATH="${ALFWORLD_TRAIN_PATH:-$PROJECT_DIR/data/alfworld/train.par
 ALFWORLD_VAL_SEEN_PATH="${ALFWORLD_VAL_SEEN_PATH:-$PROJECT_DIR/data/alfworld/valid_seen.parquet}"
 ALFWORLD_VAL_UNSEEN_PATH="${ALFWORLD_VAL_UNSEEN_PATH:-$PROJECT_DIR/data/alfworld/valid_unseen.parquet}"
 export ALFWORLD_DATA_ROOT="${ALFWORLD_DATA_ROOT:-$PROJECT_DIR/data/alfworld}"
+# Defaults match the four-H100 launch; reduce these on smaller hosts.
+ALFWORLD_MAX_RESPONSE_LENGTH="${ALFWORLD_MAX_RESPONSE_LENGTH:-1024}"
+ALFWORLD_NUM_WORKERS="${ALFWORLD_NUM_WORKERS:-16}"
 PROJECT_NAME="${PROJECT_NAME:-ALFWorld_ARFT}"
 RUN_TIMESTAMP="$(date -u +%Y%m%d_%H%M%S)"
 EXP_NAME="${EXP_NAME:-alfworld_grpo}"
@@ -40,7 +43,7 @@ python3 -m arft.main_agent_ppo \
     data.val_files="[\"$ALFWORLD_VAL_SEEN_PATH\",\"$ALFWORLD_VAL_UNSEEN_PATH\"]" \
     data.train_batch_size=16 \
     data.max_prompt_length=8192 \
-    data.max_response_length=4096 \
+    data.max_response_length="$ALFWORLD_MAX_RESPONSE_LENGTH" \
     data.filter_overlong_prompts=True \
     data.truncation='error' \
     data.return_raw_chat=True \
@@ -68,7 +71,7 @@ python3 -m arft.main_agent_ppo \
     actor_rollout_ref.rollout.agent.agent_flow_config_path="$CONFIG_PATH" \
     actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=32 \
     actor_rollout_ref.ref.fsdp_config.param_offload=True \
-    actor_rollout_ref.rollout.agent.num_workers=4 \
+    actor_rollout_ref.rollout.agent.num_workers="$ALFWORLD_NUM_WORKERS" \
     actor_rollout_ref.rollout.agent.default_agent_flow=alfworld_agent \
     actor_rollout_ref.rollout.trace.backend=mlflow \
     actor_rollout_ref.rollout.trace.token2text=True \

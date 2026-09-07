@@ -49,23 +49,35 @@ def _filter_entries(entries: list[dict[str, Any]], step: str) -> list[dict[str, 
 
 
 def _group_by_task(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Reduce a flattened step dump to one terminal result per trajectory.
+
+    Validation JSONL deliberately mirrors rollout JSONL and consequently has one
+    row for every agent/environment step.  Averaging ``score`` over those rows
+    would count a successful 15-step episode as ``1 / 15`` rather than one
+    success.  Select the last dumped row for each trajectory instead; its
+    ``success`` field is the terminal ALFWorld outcome used by online validation.
+    """
     grouped: dict[tuple[str, str], dict[str, Any]] = {}
-    for entry in entries:
+    for input_order, entry in enumerate(entries):
         split = entry.get("split")
-        task_id = entry.get("task_id")
-        if not split or not task_id:
+        trajectory_uid = entry.get("trajectory_uids")
+        if not split or not trajectory_uid:
             continue
-        key = (str(split), str(task_id))
-        bucket = grouped.setdefault(
-            key,
-            {
-                "split": str(split),
-                "task_id": str(task_id),
-                "task_family": entry.get("task_family"),
-                "scores": [],
-            },
+        key = (str(split), str(trajectory_uid))
+        position = (
+            int(entry.get("num_steps", 0)),
+            int(entry.get("step_indices", -1)),
+            input_order,
         )
-        bucket["scores"].append(float(entry.get("score", 0.0)))
+        previous = grouped.get(key)
+        if previous is None or position >= previous["position"]:
+            grouped[key] = {
+                "position": position,
+                "split": str(split),
+                "task_id": str(entry.get("task_id", "")),
+                "task_family": entry.get("task_family"),
+                "score": float(bool(entry.get("success", False))),
+            }
 
     grouped_rows = []
     for row in grouped.values():
@@ -74,7 +86,7 @@ def _group_by_task(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "split": row["split"],
                 "task_id": row["task_id"],
                 "task_family": row["task_family"],
-                "score": mean(row["scores"]) if row["scores"] else 0.0,
+                "score": row["score"],
             }
         )
     return grouped_rows

@@ -9,6 +9,9 @@ export PATH="${CONDA_PREFIX:-/data/wdy/.conda/envs/steppo}/bin:${PATH}"
 
 MODEL_PATH="${SCIENCEWORLD_MODEL_PATH:-Qwen/Qwen3-4B-Instruct-2507}"
 DATA_ROOT="${SCIENCEWORLD_DATA_ROOT:-$PROJECT_DIR/data/scienceworld}"
+# Defaults match the four-H100 launch; reduce these on smaller hosts.
+SCIENCEWORLD_MAX_RESPONSE_LENGTH="${SCIENCEWORLD_MAX_RESPONSE_LENGTH:-1024}"
+SCIENCEWORLD_NUM_WORKERS="${SCIENCEWORLD_NUM_WORKERS:-8}"
 RUN_TIMESTAMP="$(date -u +%Y%m%d_%H%M%S)"
 EXP_NAME="${EXP_NAME:-scienceworld_ppo}"
 
@@ -18,7 +21,7 @@ python3 -m arft.main_agent_ppo \
     data.val_files="$DATA_ROOT/test_in_train.parquet" \
     data.train_batch_size=128 \
     data.max_prompt_length=8192 \
-    data.max_response_length=4096 \
+    data.max_response_length="$SCIENCEWORLD_MAX_RESPONSE_LENGTH" \
     data.filter_overlong_prompts=True \
     data.truncation=error \
     data.return_raw_chat=True \
@@ -43,7 +46,7 @@ python3 -m arft.main_agent_ppo \
     actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=32 \
     actor_rollout_ref.rollout.agent.agent_flow_config_path="$PROJECT_DIR/recipe/scienceworld/base.yaml" \
     actor_rollout_ref.rollout.agent.default_agent_flow=scienceworld_agent \
-    actor_rollout_ref.rollout.agent.num_workers=4 \
+    actor_rollout_ref.rollout.agent.num_workers="$SCIENCEWORLD_NUM_WORKERS" \
     actor_rollout_ref.rollout.trace.backend=mlflow \
     actor_rollout_ref.rollout.trace.token2text=True \
     actor_rollout_ref.rollout.trace.max_samples_per_step_per_worker=5 \

@@ -40,7 +40,7 @@ python3 -m arft.main_agent_ppo \
     data.val_files="$WEBSHOP_VAL_PATH" \
     data.train_batch_size=16 \
     data.max_prompt_length=8192 \
-    data.max_response_length=4096 \
+    data.max_response_length=1024 \
     data.filter_overlong_prompts=True \
     data.truncation='error' \
     data.return_raw_chat=True \
@@ -68,7 +68,7 @@ python3 -m arft.main_agent_ppo \
     actor_rollout_ref.rollout.agent.agent_flow_config_path="$CONFIG_PATH" \
     actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=32 \
     actor_rollout_ref.ref.fsdp_config.param_offload=True \
-    actor_rollout_ref.rollout.agent.num_workers=4 \
+    actor_rollout_ref.rollout.agent.num_workers=16 \
     actor_rollout_ref.rollout.agent.default_agent_flow=webshop_agent \
     actor_rollout_ref.rollout.trace.backend=mlflow \
     actor_rollout_ref.rollout.trace.token2text=True \
