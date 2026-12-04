@@ -6,6 +6,10 @@ CAPO is a critic-guided reinforcement learning approach for improving the multi-
 
 > **Action-aligned policy optimization:** estimate credit at action boundaries and update whole actions consistently, while retaining token-level gradient computation.
 
+## News
+
+- [2026.12.02] **Our paper CAPO (Critic-Guided Action-Aligned Policy Optimization) has been accepted to AAAI 2027!** Built upon Agent-R1, CAPO introduces action-level credit assignment and action-aware policy optimization to enhance multi-turn LLM agent training. [[Paper](https://arxiv.org/abs/2604.18401)]
+
 ## The granularity mismatch
 
 In an agent trajectory, an LLM observes a state, generates a complete action, receives an environment response, and then moves to the next state. Tokens are the mechanism used to generate that action; they are not independently executed decisions.
