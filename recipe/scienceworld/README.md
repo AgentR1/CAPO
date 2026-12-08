@@ -9,13 +9,15 @@ all-action ledger plus the most recent two observation/action pairs.
 
 ## Environment and data preparation
 
+With the `official-ScienceWorld` checkout alongside StepPO, run these commands from the StepPO root.
+
 ```bash
-/data/wdy/.conda/envs/steppo/bin/python -m pip install -e /data/wdy/ScienceWorld/official-ScienceWorld
-conda install -n steppo -c conda-forge openjdk
-export SCIENCEWORLD_HOME=/data/wdy/ScienceWorld/official-ScienceWorld
-export PATH=/data/wdy/.conda/envs/steppo/bin:$PATH
+python -m pip install -e ../official-ScienceWorld
+conda install -c conda-forge openjdk
 python recipe/scienceworld/prepare_scienceworld_arft.py --output-dir data/scienceworld
 ```
+
+Set `SCIENCEWORLD_HOME` to use the assets from a specific ScienceWorld checkout.
 
 The manifests contain 3,592 train, 1,819 test, and a deterministic task-stratified 100-sample
 `test_in_train` subset drawn from test. No dev manifest is produced or used. Training monitors only `test_in_train`; full `test` is reserved for a

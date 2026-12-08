@@ -25,8 +25,8 @@ PROJECT_DIR="$(pwd)"
 CONFIG_PATH="$PROJECT_DIR/recipe/paper_search/base.yaml"
 
 PAPERSEARCH_MODEL_PATH="Qwen/Qwen3-4B-Instruct-2507"
-PAPERSEARCH_TRAIN_PATH="/root/workspace/StepPO/data/pasa/train.parquet"
-PAPERSEARCH_VAL_PATH="/root/workspace/StepPO/data/pasa/test.parquet"
+PAPERSEARCH_TRAIN_PATH="${PAPERSEARCH_TRAIN_PATH:-$PROJECT_DIR/data/pasa/train.parquet}"
+PAPERSEARCH_VAL_PATH="${PAPERSEARCH_VAL_PATH:-$PROJECT_DIR/data/pasa/test.parquet}"
 export PAPERSEARCH_SELECTOR_MODEL_NAME=${PAPERSEARCH_SELECTOR_MODEL_NAME:-selector-qwen-8b}
 
 PROJECT_NAME=${PROJECT_NAME:-FALCON}

@@ -8,11 +8,20 @@ from typing import Any
 
 
 def scienceworld_home() -> Path:
-    return Path(os.environ.get("SCIENCEWORLD_HOME", "/data/wdy/ScienceWorld/official-ScienceWorld")).expanduser()
+    home = os.environ.get("SCIENCEWORLD_HOME")
+    if home:
+        return Path(home).expanduser()
+
+    import scienceworld
+
+    return Path(scienceworld.__file__).resolve().parents[1]
 
 
 def scienceworld_jar_path() -> Path:
-    return Path(os.environ.get("SCIENCEWORLD_JAR_PATH", scienceworld_home() / "scienceworld" / "scienceworld.jar"))
+    jar_path = os.environ.get("SCIENCEWORLD_JAR_PATH")
+    if jar_path:
+        return Path(jar_path).expanduser()
+    return scienceworld_home() / "scienceworld" / "scienceworld.jar"
 
 
 @dataclass
