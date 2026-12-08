@@ -5,3 +5,5 @@
   env_timeout: 30.0
   invalid_tool_call_penalty: 0.1
   success_reward: 10.0
+  # Existing direct tool-call prompt; it does not require explicit reasoning tags.
+  prompt_variant: direct

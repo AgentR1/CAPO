@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 
-from recipe.webshop.prompts import WEBSHOP_SYSTEM_PROMPT, WEBSHOP_USER_PROMPT
+from recipe.webshop.prompts import get_webshop_prompts
 
 
 def _short(text: str, limit: int = 1800) -> str:
@@ -40,12 +40,14 @@ def build_webshop_messages(
     observation: str,
     recent_history: list[dict[str, str]],
     available_actions: list[str] | None,
+    prompt_variant: str = "direct",
 ) -> list[dict[str, str]]:
+    system_prompt, user_prompt = get_webshop_prompts(prompt_variant)
     return [
-        {"role": "system", "content": WEBSHOP_SYSTEM_PROMPT},
+        {"role": "system", "content": system_prompt},
         {
             "role": "user",
-            "content": WEBSHOP_USER_PROMPT.format(
+            "content": user_prompt.format(
                 instruction=instruction,
                 observation=observation,
                 recent_history=format_recent_history(recent_history),

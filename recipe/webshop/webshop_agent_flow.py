@@ -47,6 +47,15 @@ def _recover_tool_calls_from_text(text: str) -> list[FunctionCall]:
     return recovered
 
 
+def _reasoning_prefix(text: str) -> str:
+    """Return natural-language content preceding the first executable tool call."""
+    tool_start = text.find("<tool_call>")
+    prefix = text if tool_start < 0 else text[:tool_start]
+    # A model sometimes begins with a stale closing tag copied from the tool
+    # template.  It is formatting noise, not reasoning.
+    return prefix.replace("</tool_call>", "").strip()
+
+
 def _metadata_str(value: Any) -> str:
     return "" if value is None else str(value)
 
@@ -74,6 +83,16 @@ class WebShopAgentFlow(AgentFlowBase):
         self.client = WebShopEnvClient(timeout=float(kwargs.get("env_timeout", 30.0)))
         self.invalid_tool_call_penalty = float(kwargs.get("invalid_tool_call_penalty", 0.1))
         self.success_reward = float(kwargs.get("success_reward", 10.0))
+        self.prompt_variant = str(kwargs.get("prompt_variant", "direct"))
+        self.reasoning_min_tokens = int(kwargs.get("reasoning_min_tokens", 16))
+        self.reasoning_target_tokens = int(kwargs.get("reasoning_target_tokens", 128))
+        self.reasoning_presence_reward = float(kwargs.get("reasoning_presence_reward", 0.05))
+        self.reasoning_excess_token_penalty = float(kwargs.get("reasoning_excess_token_penalty", 0.0002))
+        self.reasoning_max_penalty = float(kwargs.get("reasoning_max_penalty", 0.05))
+        if self.prompt_variant not in {"direct", "think"}:
+            raise ValueError(f"Unsupported WebShop prompt variant: {self.prompt_variant!r}")
+        if self.reasoning_min_tokens < 0 or self.reasoning_target_tokens < self.reasoning_min_tokens:
+            raise ValueError("reasoning token bounds must satisfy 0 <= min <= target")
         self.steps: list[AgentFlowStep] = []
 
     async def run(self, sampling_params: dict[str, Any], **kwargs) -> AgentFlowOutput:
@@ -106,6 +125,7 @@ class WebShopAgentFlow(AgentFlowBase):
                 observation=current_observation,
                 recent_history=recent_history,
                 available_actions=available_actions,
+                prompt_variant=self.prompt_variant,
             )
             prompt_ids = await self.apply_chat_template(messages, tools=self.tool_schemas)
 
@@ -117,13 +137,17 @@ class WebShopAgentFlow(AgentFlowBase):
                 )
 
             response_ids = output.token_ids[: self.response_length]
+            response_text = self.tokenizer.decode(response_ids, skip_special_tokens=True)
+            reasoning_text = _reasoning_prefix(response_text)
+            reasoning_token_count = len(self.tokenizer.encode(reasoning_text, add_special_tokens=False))
+            invalid_reason = None
+
+            tool_calls: list[FunctionCall] = []
             _, tool_calls = await self.tool_parser.extract_tool_calls(response_ids)
             if not tool_calls:
-                response_text = self.tokenizer.decode(response_ids, skip_special_tokens=True)
                 tool_calls = _recover_tool_calls_from_text(response_text)
 
             command = ""
-            invalid_reason: str | None = None
             if not tool_calls:
                 invalid_reason = "missing env_step tool call"
             elif len(tool_calls) > 1:
@@ -143,6 +167,8 @@ class WebShopAgentFlow(AgentFlowBase):
 
             env_reward = 0.0
             step_reward = 0.0
+            reasoning_reward = 0.0
+            reasoning_length_penalty = 0.0
             invalid_tool_call = False
             success = False
             step_info: dict[str, Any] = {}
@@ -156,10 +182,22 @@ class WebShopAgentFlow(AgentFlowBase):
                     step_info = result.get("info") or {}
                     success = bool(step_info.get("success", env_reward >= 0.999))
                     step_reward = self.success_reward if done and success else 0.0
+                    if self.prompt_variant == "think":
+                        if self.reasoning_min_tokens <= reasoning_token_count <= self.reasoning_target_tokens:
+                            reasoning_reward = self.reasoning_presence_reward
+                        elif reasoning_token_count > self.reasoning_target_tokens:
+                            reasoning_length_penalty = min(
+                                self.reasoning_max_penalty,
+                                (reasoning_token_count - self.reasoning_target_tokens)
+                                * self.reasoning_excess_token_penalty,
+                            )
+                        step_reward += reasoning_reward - reasoning_length_penalty
                     available_actions = step_info.get("available_actions", available_actions)
                     recent_history.append({"observation": observation_before_action, "action": command})
                     if done:
-                        final_reward = step_reward
+                        # Keep terminal task reward separate from shaping so the
+                        # reported task metric remains comparable to direct PPO.
+                        final_reward = self.success_reward if success else 0.0
                         final_task_score = float(step_info.get("task_score", env_reward))
                         final_info = step_info
                 except Exception as exc:
@@ -182,6 +220,9 @@ class WebShopAgentFlow(AgentFlowBase):
                 "success_reward": self.success_reward if success else 0.0,
                 "invalid_tool_call": invalid_tool_call,
                 "invalid_tool_call_penalty": self.invalid_tool_call_penalty if invalid_tool_call else 0.0,
+                "reasoning_token_count": reasoning_token_count,
+                "reasoning_presence_reward": reasoning_reward,
+                "reasoning_length_penalty": reasoning_length_penalty,
                 "num_steps": num_steps,
                 "goal_index": goal_index,
                 "split": _metadata_str(split),

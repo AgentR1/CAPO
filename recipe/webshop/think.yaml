@@ -1,0 +1,16 @@
+- name: webshop_agent
+  _target_: recipe.webshop.webshop_agent_flow.WebShopAgentFlow
+  max_steps: 15
+  max_parallel_calls: 1
+  env_timeout: 30.0
+  invalid_tool_call_penalty: 0.1
+  success_reward: 10.0
+  # Natural-language reasoning is optional for execution and softly shaped.
+  prompt_variant: think
+  reasoning_min_tokens: 16
+  reasoning_target_tokens: 128
+  # Dense enough to make concise reasoning competitive with the -0.1 invalid-call cost,
+  # while a full 15-step trajectory (+0.75) remains far below terminal success (+10).
+  reasoning_presence_reward: 0.05
+  reasoning_excess_token_penalty: 0.0002
+  reasoning_max_penalty: 0.05

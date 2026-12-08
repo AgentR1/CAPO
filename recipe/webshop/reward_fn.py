@@ -53,4 +53,7 @@ def compute_score(
         "asin": _metadata_str(runtime_info.get("asin", extra_info.get("asin"))),
         "selected_asin": _metadata_str(runtime_info.get("selected_asin")),
         "num_steps": _metadata_int(runtime_info.get("num_steps")),
+        "reasoning_token_count": _metadata_int(runtime_info.get("reasoning_token_count")),
+        "reasoning_presence_reward": float(runtime_info.get("reasoning_presence_reward", 0.0)),
+        "reasoning_length_penalty": float(runtime_info.get("reasoning_length_penalty", 0.0)),
     }
