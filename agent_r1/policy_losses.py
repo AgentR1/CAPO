@@ -1,12 +1,13 @@
-"""ARFT-owned policy-loss extensions registered at worker startup."""
+"""Agent-R1-owned policy-loss extensions registered at worker startup."""
 
 from __future__ import annotations
 
 import functools
+
 import numpy as np
 import torch
 
-from arft.ratio_diagnostics import get_ratio_diagnostics_writer
+from agent_r1.ratio_diagnostics import get_ratio_diagnostics_writer
 from verl.trainer.ppo import core_algos
 from verl.trainer.ppo.core_algos import compute_policy_loss_gspo, register_policy_loss
 
@@ -91,6 +92,68 @@ def _record_ratio_diagnostics(
     return metrics
 
 
+def masked_action_log_ratios(
+    log_prob: torch.Tensor, old_log_prob: torch.Tensor, response_mask: torch.Tensor
+) -> torch.Tensor:
+    dtype = torch.promote_types(log_prob.dtype, torch.float32)
+    return (log_prob.to(dtype) - old_log_prob.detach().to(dtype)).masked_fill(~response_mask.bool(), 0)
+
+
+@register_policy_loss("capo")
+def compute_policy_loss_capo(
+    old_log_prob: torch.Tensor,
+    log_prob: torch.Tensor,
+    advantages: torch.Tensor,
+    response_mask: torch.Tensor,
+    loss_agg_mode: str = "seq-mean-token-mean",
+    config=None,
+    rollout_is_weights: torch.Tensor | None = None,
+    *,
+    log_ratio_mean: torch.Tensor | None = None,
+    action_loss_weight: torch.Tensor | None = None,
+) -> tuple[torch.Tensor, dict[str, float]]:
+    """CAPO's action-average clipped surrogate for one batch of complete actions."""
+    if rollout_is_weights is not None:
+        raise ValueError("CAPO uses its own action-level importance ratio.")
+
+    mask = response_mask.bool()
+    lengths = mask.sum(dim=-1)
+    valid_actions = lengths > 0
+    safe_lengths = lengths.clamp_min(1)
+    token_log_ratios = masked_action_log_ratios(log_prob, old_log_prob, mask)
+    if log_ratio_mean is None:
+        log_ratio_mean = token_log_ratios.sum() / lengths.sum().clamp_min(1)
+    log_ratio_mean = log_ratio_mean.detach()
+    centered_log_ratio_sum = token_log_ratios.sum(dim=-1) - log_ratio_mean * lengths
+    action_log_ratios = log_ratio_mean + centered_log_ratio_sum / safe_lengths.to(token_log_ratios.dtype).sqrt()
+    # Bound the exponential for extreme policy drift, as in the PPO ratio guard.
+    action_ratios = action_log_ratios.clamp(max=20.0).exp()
+
+    action_advantages = advantages.detach().to(token_log_ratios.dtype).masked_fill(~mask, 0).sum(dim=-1) / safe_lengths
+    clip_low = config.clip_ratio_low if config.clip_ratio_low is not None else config.clip_ratio
+    clip_high = config.clip_ratio_high if config.clip_ratio_high is not None else config.clip_ratio
+    unclipped = -action_advantages * action_ratios
+    clipped = -action_advantages * action_ratios.clamp(1 - clip_low, 1 + clip_high)
+    action_losses = torch.maximum(unclipped, clipped).masked_fill(~valid_actions, 0)
+    action_count = valid_actions.sum().clamp_min(1)
+    if action_loss_weight is None:
+        action_loss_weight = action_count.reciprocal()
+    loss = action_losses.sum() * action_loss_weight
+
+    with torch.no_grad():
+        outside_clip = (action_ratios < 1 - clip_low) | (action_ratios > 1 + clip_high)
+        clip_fraction = ((clipped > unclipped) & valid_actions).sum() / action_count
+        metrics = {
+            "actor/pg_clipfrac": clip_fraction.item(),
+            "actor/pg_clipfrac_lower": 0.0,
+            "actor/ppo_kl": (-token_log_ratios.sum() / lengths.sum().clamp_min(1)).item(),
+            "actor/capo_action_ratio_mean": (action_ratios.masked_fill(~valid_actions, 0).sum() / action_count).item(),
+            "actor/capo_action_ratio_outside_clip": ((outside_clip & valid_actions).sum() / action_count).item(),
+            "actor/capo_batch_log_ratio_mean": log_ratio_mean.item(),
+        }
+    return loss, metrics
+
+
 @register_policy_loss("gspo_ratio_diag")
 def compute_policy_loss_gspo_ratio_diag(
     old_log_prob: torch.Tensor,
@@ -124,7 +187,7 @@ def compute_policy_loss_gspo_ratio_diag(
 def _wrap_registered_policy_losses() -> None:
     """Attach ratio diagnostics to every registered policy loss without changing it."""
     for name, loss_fn in list(core_algos.POLICY_LOSS_REGISTRY.items()):
-        if getattr(loss_fn, "_arft_ratio_diagnostics", False):
+        if getattr(loss_fn, "_agent_r1_ratio_diagnostics", False):
             continue
 
         @functools.wraps(loss_fn)
@@ -139,7 +202,7 @@ def _wrap_registered_policy_losses() -> None:
                 pg_metrics.update(_record_ratio_diagnostics(old_log_prob, log_prob, advantages, response_mask))
             return pg_loss, pg_metrics
 
-        wrapped._arft_ratio_diagnostics = True
+        wrapped._agent_r1_ratio_diagnostics = True
         core_algos.POLICY_LOSS_REGISTRY[name] = wrapped
 
 

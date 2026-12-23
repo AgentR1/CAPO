@@ -34,7 +34,7 @@ EXP_NAME="${EXP_NAME:-webshop_ppo}"
 VAL_DUMP_DIR="${WEBSHOP_VAL_DUMP_DIR:-$PROJECT_DIR/outputs/webshop_validation/$EXP_NAME}"
 ROLLOUT_DUMP_DIR="${WEBSHOP_ROLLOUT_DUMP_DIR:-$PROJECT_DIR/outputs/webshop_rollout/$EXP_NAME}"
 
-python3 -m arft.main_agent_ppo \
+python3 -m agent_r1.main_agent_ppo \
     algorithm.adv_estimator=token_gae \
     data.train_files="$WEBSHOP_TRAIN_PATH" \
     data.val_files="$WEBSHOP_VAL_PATH" \

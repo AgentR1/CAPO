@@ -9,8 +9,8 @@ from uuid import uuid4
 
 from transformers import AutoProcessor, AutoTokenizer
 
-from arft.agent_flow.agent_flow import AgentFlowBase, AgentFlowOutput, AgentFlowStep, register
-from arft.reward_loop import ARFTRewardLoopWorker as RewardLoopWorker
+from agent_r1.agent_flow.agent_flow import AgentFlowBase, AgentFlowOutput, AgentFlowStep, register
+from agent_r1.reward_loop import AgentR1RewardLoopWorker as RewardLoopWorker
 from recipe.webshop.prompts import WEBSHOP_TOOL_SCHEMAS
 from recipe.webshop.utils import WebShopEnvClient, build_invalid_tool_call_observation, build_webshop_messages
 from verl.experimental.agent_loop.agent_loop import AsyncLLMServerManager, DictConfigWrap

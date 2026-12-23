@@ -218,7 +218,7 @@ class RewardLoopWorker:
 
 
 @ray.remote
-class ARFTRewardLoopWorker(RewardLoopWorker):
+class AgentR1RewardLoopWorker(RewardLoopWorker):
     async def compute_score(self, input_data) -> dict:
         # Keep full compatibility with verl when caller provides DataProto.
         if isinstance(input_data, DataProto):
@@ -227,12 +227,12 @@ class ARFTRewardLoopWorker(RewardLoopWorker):
         # For now, only support DataProto-less inputs for DisRM.
         if getattr(self.config, "custom_reward_function", None) is not None and self.config.custom_reward_function.path:
             raise NotImplementedError(
-                "ARFTRewardLoopWorker currently supports non-DataProto inputs only in the DisRM path. "
+                "AgentR1RewardLoopWorker currently supports non-DataProto inputs only in the DisRM path. "
                 "When custom_reward_function is configured, you must pass DataProto."
             )
         if not self.config.reward_model.enable:
             raise NotImplementedError(
-                "ARFTRewardLoopWorker only supports non-DataProto inputs in DisRM mode. "
+                "AgentR1RewardLoopWorker only supports non-DataProto inputs in DisRM mode. "
                 "Set reward_model.enable=True (and do not use custom_reward_function), or pass DataProto."
             )
 
@@ -283,6 +283,6 @@ class ARFTRewardLoopWorker(RewardLoopWorker):
             output = await self._post_request(payloads, "v1/embeddings")
             rm_score = output["data"][-1]["embedding"][-1]
         else:
-            raise NotImplementedError(f"ARFTRewardLoopWorker does not support reward engine {engine_name}")
+            raise NotImplementedError(f"AgentR1RewardLoopWorker does not support reward engine {engine_name}")
 
         return {"reward_score": rm_score}

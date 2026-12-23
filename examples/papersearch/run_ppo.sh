@@ -35,7 +35,7 @@ EXP_NAME="${EXP_NAME:-papersearch_ppo}"
 VAL_DUMP_DIR="${PAPERSEARCH_VAL_DUMP_DIR:-$PROJECT_DIR/outputs/papersearch_validation/$EXP_NAME}"
 ROLLOUT_DUMP_DIR="${PAPERSEARCH_ROLLOUT_DUMP_DIR:-$PROJECT_DIR/outputs/papersearch_rollout/$EXP_NAME}"
 
-python3 -m arft.main_agent_ppo \
+python3 -m agent_r1.main_agent_ppo \
     algorithm.adv_estimator=token_gae \
     data.train_files="$PAPERSEARCH_TRAIN_PATH" \
     data.val_files="$PAPERSEARCH_VAL_PATH" \

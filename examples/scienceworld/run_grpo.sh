@@ -12,7 +12,7 @@ SCIENCEWORLD_MAX_RESPONSE_LENGTH="${SCIENCEWORLD_MAX_RESPONSE_LENGTH:-1024}"
 SCIENCEWORLD_NUM_WORKERS="${SCIENCEWORLD_NUM_WORKERS:-8}"
 RUN_TIMESTAMP="$(date -u +%Y%m%d_%H%M%S)"
 EXP_NAME="${EXP_NAME:-scienceworld_grpo}"
-python3 -m arft.main_agent_ppo \
+python3 -m agent_r1.main_agent_ppo \
     algorithm.adv_estimator=grpo \
     algorithm.norm_adv_by_std_in_grpo=True \
     data.train_files="$DATA_ROOT/train.parquet" \

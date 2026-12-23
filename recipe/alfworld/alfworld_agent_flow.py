@@ -9,8 +9,8 @@ from uuid import uuid4
 
 from transformers import AutoProcessor, AutoTokenizer
 
-from arft.agent_flow.agent_flow import AgentFlowBase, AgentFlowOutput, AgentFlowStep, register
-from arft.reward_loop import ARFTRewardLoopWorker as RewardLoopWorker
+from agent_r1.agent_flow.agent_flow import AgentFlowBase, AgentFlowOutput, AgentFlowStep, register
+from agent_r1.reward_loop import AgentR1RewardLoopWorker as RewardLoopWorker
 from recipe.alfworld.prompts import ALFWORLD_TOOL_SCHEMAS
 from recipe.alfworld.utils import (
     INVALID_TOOL_CALL_ACTION,
@@ -113,6 +113,7 @@ class AlfworldAgentFlow(AgentFlowBase):
         done = False
         final_success_flag: bool | None = None
         dense_reward_sum = 0.0
+        use_capo = self.config.actor_rollout_ref.actor.policy_loss.loss_mode == "capo"
 
         def build_reward_extra_info(step_env_reward: float = 0.0) -> dict[str, Any]:
             return {
@@ -201,11 +202,12 @@ class AlfworldAgentFlow(AgentFlowBase):
                     {"observation": observation_before_action, "action": f"{INVALID_TOOL_CALL_ACTION}: {invalid_reason}"}
                 )
 
+            # CAPO attaches the terminal score to the action that produced it.
             step = AgentFlowStep(
                 prompt_ids=prompt_ids,
                 response_ids=response_ids,
                 response_logprobs=output.log_probs[: self.response_length] if output.log_probs else None,
-                reward_score=0.0,
+                reward_score=None if use_capo and done else 0.0,
                 extra_fields={
                     "anchor_obs": observation_before_action,
                     "reward_extra_info": {
@@ -217,7 +219,7 @@ class AlfworldAgentFlow(AgentFlowBase):
             step = await self._postprocess(step, **kwargs)
             self.steps.append(step)
 
-            if done:
+            if done and not use_capo:
                 final_step = AgentFlowStep(
                     prompt_ids=prompt_ids,
                     response_ids=response_ids,

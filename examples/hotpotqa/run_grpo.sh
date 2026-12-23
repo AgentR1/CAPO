@@ -36,7 +36,7 @@ ROLLOUT_DUMP_DIR="${HOTPOTQA_ROLLOUT_DUMP_DIR:-$PROJECT_DIR/outputs/hotpotqa_rol
 CHECKPOINT_DIR="${HOTPOTQA_CHECKPOINT_DIR:-$PROJECT_DIR/checkpoints/$PROJECT_NAME/$EXP_NAME}"
 mkdir -p "$CHECKPOINT_DIR"
 
-python3 -m arft.main_agent_ppo \
+python3 -m agent_r1.main_agent_ppo \
     algorithm.adv_estimator=grpo \
     algorithm.norm_adv_by_std_in_grpo=True \
     data.train_files="$TRAIN_PATH" \

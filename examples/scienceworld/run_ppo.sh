@@ -13,7 +13,7 @@ SCIENCEWORLD_NUM_WORKERS="${SCIENCEWORLD_NUM_WORKERS:-8}"
 RUN_TIMESTAMP="$(date -u +%Y%m%d_%H%M%S)"
 EXP_NAME="${EXP_NAME:-scienceworld_ppo}"
 
-python3 -m arft.main_agent_ppo \
+python3 -m agent_r1.main_agent_ppo \
     algorithm.adv_estimator=token_gae \
     data.train_files="$DATA_ROOT/train.parquet" \
     data.val_files="$DATA_ROOT/test_in_train.parquet" \

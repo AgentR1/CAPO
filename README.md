@@ -64,6 +64,21 @@ Training dynamics further show stronger rewards for CAPO on HotpotQA and ALFWorl
 - Introduces length-calibrated, action-aware policy updates so variable-length actions are treated consistently.
 - Demonstrates consistent gains across question answering, paper search, and text-world agent tasks.
 
+## Training examples
+
+The `examples/<task>/run_capo.sh` launchers use the existing four-GPU task configurations. CAPO is available for
+`alfworld`, `hotpotqa`, `papersearch`, `scienceworld`, and `webshop`. Each launcher uses the task's PPO data and
+environment configuration and accepts Hydra overrides.
+
+The local Agent-R1 package is `agent_r1`, and its training entry point is `python -m agent_r1.main_agent_ppo`.
+
+```bash
+bash examples/alfworld/run_capo.sh
+bash examples/alfworld/run_capo.sh --cfg job
+```
+
+`--cfg job` prints the composed configuration. Prepare the task data and any environment services before training.
+
 ## Citation
 
 ```bibtex

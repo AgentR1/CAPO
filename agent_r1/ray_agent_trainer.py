@@ -33,7 +33,7 @@ import torch
 from omegaconf import OmegaConf
 from tqdm import tqdm
 
-from arft.metric_utils import compute_data_metrics
+from agent_r1.metric_utils import compute_data_metrics
 from verl import DataProto
 from verl.experimental.dataset.sampler import AbstractCurriculumSampler
 from verl.protocol import pad_dataproto_to_divisor
@@ -98,7 +98,7 @@ def get_valid_data(data: DataProto) -> tuple[DataProto, torch.Tensor]:
 
 
 def _agent_adv_estimator_key(adv_estimator: AdvantageEstimator | str) -> str:
-    """Normalize Hydra / enum to `algorithm.adv_estimator` string for ARFT routing."""
+    """Normalize Hydra / enum to `algorithm.adv_estimator` string for Agent-R1 routing."""
     if isinstance(adv_estimator, AdvantageEstimator):
         return adv_estimator.value
     return str(adv_estimator)
@@ -114,23 +114,25 @@ def need_critic_agent_ppo(config) -> bool:
     return verl_need_critic(config)
 
 
-def _critic_vf_loss_response_mask(response_mask: torch.Tensor, adv_key: str) -> torch.Tensor:
+def _critic_vf_loss_response_mask(
+    response_mask: torch.Tensor, adv_key: str, *, exclude_empty_actions: bool = False
+) -> torch.Tensor:
     """
     ``response_mask`` to pass into ``dp_critic.update_critic`` (VF loss uses this as ``loss_mask``).
 
     - ``token_gae``: clone of full mask — train V on every LLM token (aligns with
-      ``arft.core_algos.compute_token_gae_advantage_return``).
+      ``agent_r1.core_algos.compute_token_gae_advantage_return``).
     - ``gae`` (and any other adv): only ``[:, 0]`` — step-level scalar V per agent step (aligns with
-      ``arft.core_algos.compute_gae_advantage_return`` using ``values[:, 0]``).
+      ``agent_r1.core_algos.compute_gae_advantage_return`` using ``values[:, 0]``).
 
     Repo audit (``zeros_like(response_mask)`` + ``[:, 0] = 1`` for critic): **only this helper**
-    implements that shrink for ARFT agent PPO. ``_compute_values`` / ``dp_critic.compute_values`` still
+    implements that shrink for Agent-R1 agent PPO. ``_compute_values`` / ``dp_critic.compute_values`` still
     use the batch's real ``response_mask``; no second site needs changing for ``token_gae``.
     """
     if adv_key == "token_gae":
         return response_mask.clone()
     value_mask = torch.zeros_like(response_mask)
-    value_mask[:, 0] = 1
+    value_mask[:, 0] = response_mask.any(dim=-1) if exclude_empty_actions else 1
     return value_mask
 
 
@@ -167,7 +169,7 @@ def compute_advantage(
     # 通过 non_tensor_batch["step_indices"] 来区分同一条轨迹内的不同 step 的顺序。
     """Compute advantage estimates for policy optimization.
 
-    Uses **only** ``arft.core_algos``: ``gae`` → ``compute_gae_advantage_return``,
+    Uses **only** ``agent_r1.core_algos``: ``gae`` → ``compute_gae_advantage_return``,
     ``token_gae`` → ``compute_token_gae_advantage_return``, ``grpo`` → ``compute_grpo_outcome_advantage``,
     ``reinforce_plus_plus`` → ``compute_reinforce_plus_plus_outcome_advantage``,
     ``rloo`` → ``compute_rloo_outcome_advantage``, ``gigpo`` → ``compute_gigpo_outcome_advantage``.
@@ -197,7 +199,7 @@ def compute_advantage(
     adv_key = _agent_adv_estimator_key(adv_estimator)
 
     if adv_key == "gae":
-        from arft.core_algos import compute_gae_advantage_return
+        from agent_r1.core_algos import compute_gae_advantage_return
 
         valid_advantages, valid_returns, step_diagnostics = compute_gae_advantage_return(
             token_level_rewards=valid_data.batch["token_level_rewards"],
@@ -213,7 +215,7 @@ def compute_advantage(
         returns[valid_mask] = valid_returns
         _scatter_step_gae_diagnostics(data, valid_mask, step_diagnostics)
     elif adv_key == "token_gae":
-        from arft.core_algos import compute_token_gae_advantage_return
+        from agent_r1.core_algos import compute_token_gae_advantage_return
 
         valid_advantages, valid_returns = compute_token_gae_advantage_return(
             token_level_rewards=valid_data.batch["token_level_rewards"],
@@ -227,7 +229,7 @@ def compute_advantage(
         advantages[valid_mask] = valid_advantages
         returns[valid_mask] = valid_returns
     elif adv_key == "grpo":
-        from arft.core_algos import compute_grpo_outcome_advantage
+        from agent_r1.core_algos import compute_grpo_outcome_advantage
 
         valid_advantages, valid_returns = compute_grpo_outcome_advantage(
             token_level_rewards=valid_data.batch["token_level_rewards"],
@@ -239,7 +241,7 @@ def compute_advantage(
         advantages[valid_mask] = valid_advantages
         returns[valid_mask] = valid_returns
     elif adv_key == "reinforce_plus_plus":
-        from arft.core_algos import compute_reinforce_plus_plus_outcome_advantage
+        from agent_r1.core_algos import compute_reinforce_plus_plus_outcome_advantage
 
         valid_advantages, valid_returns = compute_reinforce_plus_plus_outcome_advantage(
             token_level_rewards=valid_data.batch["token_level_rewards"],
@@ -249,7 +251,7 @@ def compute_advantage(
         advantages[valid_mask] = valid_advantages
         returns[valid_mask] = valid_returns
     elif adv_key == "reinforce_plus_plus_baseline":
-        from arft.core_algos import compute_reinforce_plus_plus_baseline_outcome_advantage
+        from agent_r1.core_algos import compute_reinforce_plus_plus_baseline_outcome_advantage
 
         valid_advantages, valid_returns = compute_reinforce_plus_plus_baseline_outcome_advantage(
             token_level_rewards=valid_data.batch["token_level_rewards"],
@@ -260,7 +262,7 @@ def compute_advantage(
         advantages[valid_mask] = valid_advantages
         returns[valid_mask] = valid_returns
     elif adv_key == "rloo":
-        from arft.core_algos import compute_rloo_outcome_advantage
+        from agent_r1.core_algos import compute_rloo_outcome_advantage
 
         valid_advantages, valid_returns = compute_rloo_outcome_advantage(
             token_level_rewards=valid_data.batch["token_level_rewards"],
@@ -271,7 +273,7 @@ def compute_advantage(
         advantages[valid_mask] = valid_advantages
         returns[valid_mask] = valid_returns
     elif adv_key == "gigpo":
-        from arft.core_algos import compute_gigpo_outcome_advantage, compute_step_discounted_returns
+        from agent_r1.core_algos import compute_gigpo_outcome_advantage, compute_step_discounted_returns
 
         if "anchor_obs" not in valid_data.non_tensor_batch:
             raise KeyError(
@@ -303,7 +305,7 @@ def compute_advantage(
         raise ValueError(
             f"RayAgentTrainer.compute_advantage: unsupported adv_estimator={adv_estimator!r} (key={adv_key!r}). "
             "Supported: 'gae', 'token_gae', 'grpo', 'reinforce_plus_plus', "
-            "'reinforce_plus_plus_baseline', 'rloo', 'gigpo' → arft.core_algos.*"
+            "'reinforce_plus_plus_baseline', 'rloo', 'gigpo' → agent_r1.core_algos.*"
         )
 
     data.batch["advantages"] = advantages
@@ -379,9 +381,10 @@ class RayAgentTrainer(RayPPOTrainer):
         super().__init__(*args, **kwargs)
         self.use_reward_loop = True
         self._reward_scaler = None
+        self.use_capo = self.config.actor_rollout_ref.actor.policy_loss.loss_mode == "capo"
 
         # `need_critic` in upstream verl only treats `gae` as needing a critic; `token_gae` must too
-        # (both call `arft.core_algos.*` which require `batch["values"]`). If `use_critic` stays False,
+        # (both call `agent_r1.core_algos.*` which require `batch["values"]`). If `use_critic` stays False,
         # `init_workers` skips the critic group and advantage computation hits KeyError: 'values'.
         adv_key = _agent_adv_estimator_key(self.config.algorithm.adv_estimator)
         if adv_key in ("gae", "token_gae"):
@@ -868,7 +871,7 @@ class RayAgentTrainer(RayPPOTrainer):
         # Note: mode is always "async" since sync mode is deprecated
         self.async_rollout_mode = True
 
-        from arft.agent_flow import AgentFlowManager
+        from agent_r1.agent_flow import AgentFlowManager
 
         if self.config.reward_model.enable:
             rm_resource_pool = self.resource_pool_manager.get_resource_pool(Role.RewardModel)
@@ -997,8 +1000,12 @@ class RayAgentTrainer(RayPPOTrainer):
                     if "response_mask" not in batch.batch.keys():
                         batch.batch["response_mask"] = compute_response_mask(batch)
 
-                    # batch needs to be padded to divisor of world size, we will pad with everything masked out
+                    # Duplicate rows to make the batch divisible by the worker meshes.
                     batch = self._pad_dataproto_to_world_size(batch)
+                    if self.use_capo and "is_pad" in batch.non_tensor_batch:
+                        response_mask = batch.batch["response_mask"]
+                        is_pad = torch.as_tensor(batch.non_tensor_batch["is_pad"], device=response_mask.device)
+                        response_mask[is_pad] = 0
 
                     # Balance the number of valid tokens across DP ranks.
                     # NOTE: This usually changes the order of data in the `batch`,
@@ -1030,7 +1037,11 @@ class RayAgentTrainer(RayPPOTrainer):
                     #   Note: π_old computed once per data batch, serves as stable reference during mini-batch updates
                     rollout_corr_config = self.config.algorithm.get("rollout_correction", None)
                     bypass_recomputing_logprobs = rollout_corr_config and rollout_corr_config.get("bypass_mode", False)
-                    if bypass_recomputing_logprobs:  # Use `rollout_log_probs`
+                    if self.use_capo:
+                        if "rollout_log_probs" not in batch.batch:
+                            raise ValueError("CAPO requires log probabilities from the sampled rollout actions.")
+                        batch.batch["old_log_probs"] = batch.batch["rollout_log_probs"]
+                    elif bypass_recomputing_logprobs:  # Use `rollout_log_probs`
                         from verl.trainer.ppo.rollout_corr_helper import apply_bypass_mode
 
                         apply_bypass_mode(
@@ -1099,7 +1110,7 @@ class RayAgentTrainer(RayPPOTrainer):
                         # Optional: VecNormalize-style reward scaling by running std of discounted returns.
                         reward_scaling_cfg = self.config.algorithm.get("reward_scaling", None)
                         if reward_scaling_cfg and reward_scaling_cfg.get("enable", False):
-                            from arft.reward_scaling import RewardScalingByReturnStd
+                            from agent_r1.reward_scaling import RewardScalingByReturnStd
 
                             if self._reward_scaler is None:
                                 eps = float(reward_scaling_cfg.get("eps", 1e-8))
@@ -1157,7 +1168,7 @@ class RayAgentTrainer(RayPPOTrainer):
                             response_mask = batch.batch["response_mask"]
                             adv_key = _agent_adv_estimator_key(self.config.algorithm.adv_estimator)
                             batch.batch["response_mask"] = _critic_vf_loss_response_mask(
-                                response_mask, adv_key
+                                response_mask, adv_key, exclude_empty_actions=self.use_capo
                             )
 
                             # update critic

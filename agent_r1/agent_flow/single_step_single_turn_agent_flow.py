@@ -16,7 +16,7 @@ import os
 from typing import Any
 from uuid import uuid4
 
-from arft.agent_flow.agent_flow import AgentFlowBase, AgentFlowOutput, AgentFlowStep, register
+from agent_r1.agent_flow.agent_flow import AgentFlowBase, AgentFlowOutput, AgentFlowStep, register
 from verl.utils.profiler import simple_timer
 
 logger = logging.getLogger(__file__)

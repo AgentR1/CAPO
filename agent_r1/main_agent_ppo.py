@@ -25,7 +25,7 @@ from hydra.core.plugins import Plugins
 from hydra.plugins.search_path_plugin import SearchPathPlugin
 from omegaconf import OmegaConf
 
-from arft.ray_agent_trainer import RayAgentTrainer, need_critic_agent_ppo
+from agent_r1.ray_agent_trainer import RayAgentTrainer, need_critic_agent_ppo
 from verl.trainer.constants_ppo import get_ppo_ray_runtime_env
 from verl.trainer.ppo.reward import load_reward_manager
 from verl.trainer.ppo.utils import need_reference_policy
@@ -33,34 +33,51 @@ from verl.utils.config import validate_config
 from verl.utils.device import auto_set_device, is_cuda_available
 
 
-class ArftSearchPathPlugin(SearchPathPlugin):
+class AgentR1SearchPathPlugin(SearchPathPlugin):
     """
-    Hydra 搜索路径插件，允许 arft 的配置覆盖 verl 的默认配置。
+    Hydra 搜索路径插件，允许 agent_r1 的配置覆盖 verl 的默认配置。
 
     搜索顺序（优先级从高到低）：
-    1. arft/config - arft 自定义配置
+    1. agent_r1/config - agent_r1 自定义配置
     2. verl/verl/trainer/config - verl 默认配置
     """
 
     def manipulate_search_path(self, search_path):
         # 获取项目根目录
-        arft_dir = os.path.dirname(os.path.abspath(__file__))
-        project_root = os.path.dirname(arft_dir)
+        agent_r1_dir = os.path.dirname(os.path.abspath(__file__))
+        project_root = os.path.dirname(agent_r1_dir)
 
         # 添加 verl 配置路径作为基础配置（低优先级）
         verl_config_path = os.path.join(project_root, "verl", "verl", "trainer", "config")
         search_path.append(provider="verl", path=f"file://{verl_config_path}")
 
-        # 添加 arft 配置路径作为覆盖配置（高优先级）
-        arft_config_path = os.path.join(arft_dir, "config")
-        search_path.append(provider="arft", path=f"file://{arft_config_path}")
+        # 添加 agent_r1 配置路径作为覆盖配置（高优先级）
+        agent_r1_config_path = os.path.join(agent_r1_dir, "config")
+        search_path.append(provider="agent_r1", path=f"file://{agent_r1_config_path}")
 
 
 # 注册搜索路径插件
-Plugins.instance().register(ArftSearchPathPlugin)
+Plugins.instance().register(AgentR1SearchPathPlugin)
 
 
-@hydra.main(config_path="config", config_name="arft_ppo_trainer", version_base=None)
+def validate_capo_config(config) -> None:
+    actor = config.actor_rollout_ref.actor
+    if actor.policy_loss.loss_mode != "capo":
+        return
+    if actor.strategy not in {"fsdp", "fsdp2"} or config.trainer.use_legacy_worker_impl == "disable":
+        raise ValueError("CAPO requires the Agent-R1 FSDP actor worker.")
+    if config.critic.strategy not in {"fsdp", "fsdp2"}:
+        raise ValueError("CAPO requires the Agent-R1 FSDP critic worker.")
+    if config.algorithm.adv_estimator != "gae" or config.critic.enable is False:
+        raise ValueError("CAPO requires algorithm.adv_estimator=gae and an enabled critic.")
+    if not config.actor_rollout_ref.rollout.calculate_log_probs:
+        raise ValueError("CAPO requires actor_rollout_ref.rollout.calculate_log_probs=True.")
+    correction = config.algorithm.get("rollout_correction")
+    if correction and any(correction.get(key) for key in ("bypass_mode", "rollout_is", "rollout_rs")):
+        raise ValueError("CAPO uses its own action-level ratio. Disable algorithm.rollout_correction overrides.")
+
+
+@hydra.main(config_path="config", config_name="agent_r1_ppo_trainer", version_base=None)
 def main(config):
     """Main entry point for PPO training with Hydra configuration management.
 
@@ -82,6 +99,8 @@ def run_ppo_agent(config) -> None:
                 for distributed PPO training including Ray initialization settings,
                 model paths, and training hyperparameters.
     """
+    validate_capo_config(config)
+
     # Check if Ray is not initialized
     if not ray.is_initialized():
         # Initialize Ray with a local cluster configuration
@@ -170,7 +189,7 @@ class TaskRunner:
         # Note: sync mode validation is now handled in RolloutConfig.__post_init__
         # Always use async worker since sync mode is deprecated and rejected
         if config.actor_rollout_ref.actor.strategy in {"fsdp", "fsdp2"}:
-            from arft.workers.fsdp_workers import AsyncActorRolloutRefWorker
+            from agent_r1.workers.fsdp_workers import AsyncActorRolloutRefWorker
 
             actor_rollout_cls = AsyncActorRolloutRefWorker
             ray_worker_group_cls = RayWorkerGroup
@@ -193,7 +212,10 @@ class TaskRunner:
         use_legacy_worker_impl = config.trainer.get("use_legacy_worker_impl", "auto")
         if config.critic.strategy in {"fsdp", "fsdp2"}:
             if use_legacy_worker_impl in ["auto", "enable"]:
-                from verl.workers.fsdp_workers import CriticWorker
+                if config.actor_rollout_ref.actor.policy_loss.loss_mode == "capo":
+                    from agent_r1.workers.fsdp_workers import CAPOCriticWorker as CriticWorker
+                else:
+                    from verl.workers.fsdp_workers import CriticWorker
             elif use_legacy_worker_impl == "disable":
                 # we don't need to specialize critic worker. Just use TrainingWorker
                 from verl.workers.engine_workers import TrainingWorker

@@ -15,8 +15,8 @@
 """
 Core functions to implement PPO algorithms.
 
-Agent PPO (`arft.main_agent_ppo` / `RayAgentTrainer`) maps ``algorithm.adv_estimator`` **by string**
-in ``arft.ray_agent_trainer.compute_advantage`` to this module (not verl's default PPO GAE):
+Agent PPO (`agent_r1.main_agent_ppo` / `RayAgentTrainer`) maps ``algorithm.adv_estimator`` **by string**
+in ``agent_r1.ray_agent_trainer.compute_advantage`` to this module (not verl's default PPO GAE):
 
   - ``"gae"`` → ``compute_gae_advantage_return``
   - ``"token_gae"`` → ``compute_token_gae_advantage_return``
@@ -142,7 +142,9 @@ def compute_gae_advantage_return(
         step_next_values = next_values_map[traj_inv, step_ids]
 
         # Whiten at step-level (not token-level) to avoid counting duplicated values.
-        whitened_advantages = (raw_advantages - raw_advantages.mean()) / (raw_advantages.std() + 1e-8)
+        whitened_advantages = raw_advantages
+        if raw_advantages.numel() > 1:
+            whitened_advantages = (raw_advantages - raw_advantages.mean()) / (raw_advantages.std() + 1e-8)
 
         # Broadcast to token level
         advantages = whitened_advantages.unsqueeze(1) * response_mask
@@ -425,7 +427,7 @@ def compute_reinforce_plus_plus_baseline_outcome_advantage(
     """
     Compute RF++-baseline advantages using a per-prompt trajectory mean baseline.
 
-    This is adapted to ARFT's multi-step layout by reducing each trajectory to one
+    This is adapted to Agent-R1's multi-step layout by reducing each trajectory to one
     outcome score, then broadcasting the trajectory-level advantage back to all
     steps/tokens in that trajectory.
     """
@@ -472,7 +474,7 @@ def compute_rloo_outcome_advantage(
     Compute RLOO advantages over trajectory outcomes.
 
     RLOO uses the mean reward of the other rollouts from the same prompt as the
-    baseline. In ARFT each trajectory may contain multiple step rows, so each
+    baseline. In Agent-R1 each trajectory may contain multiple step rows, so each
     trajectory is first reduced to one total outcome score.
     """
     with torch.no_grad():
@@ -521,7 +523,7 @@ def compute_step_discounted_returns(
     step_indices: np.ndarray,
     gamma: float,
 ) -> torch.Tensor:
-    """Compute per-step discounted returns from ARFT multi-step trajectory rows."""
+    """Compute per-step discounted returns from Agent-R1 multi-step trajectory rows."""
     device = token_level_rewards.device
     step_rewards = (token_level_rewards * response_mask).sum(dim=-1)
 
@@ -636,7 +638,7 @@ def compute_gigpo_outcome_advantage(
     similarity_thresh: float = 0.95,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """
-    Compute GiGPO advantages for ARFT agent trajectories.
+    Compute GiGPO advantages for Agent-R1 agent trajectories.
 
     GiGPO combines trajectory-level relative advantages (like GRPO) with
     step-level relative advantages among rows that share the same anchor

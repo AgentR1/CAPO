@@ -22,8 +22,8 @@ from uuid import uuid4
 
 from transformers import AutoProcessor, AutoTokenizer
 
-from arft.agent_flow.agent_flow import AgentFlowBase, AgentFlowOutput, AgentFlowStep, register
-from arft.reward_loop import ARFTRewardLoopWorker as RewardLoopWorker
+from agent_r1.agent_flow.agent_flow import AgentFlowBase, AgentFlowOutput, AgentFlowStep, register
+from agent_r1.reward_loop import AgentR1RewardLoopWorker as RewardLoopWorker
 from recipe.hotpotqa.prompts import (
     HOTPOTQA_SYSTEM_PROMPT,
     HOTPOTQA_TOOL_SCHEMAS,

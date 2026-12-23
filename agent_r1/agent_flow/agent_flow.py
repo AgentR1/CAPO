@@ -28,7 +28,7 @@ from pydantic import BaseModel, ConfigDict
 from tensordict import TensorDict
 from transformers import AutoProcessor, AutoTokenizer
 
-from arft.reward_loop import ARFTRewardLoopWorker as RewardLoopWorker
+from agent_r1.reward_loop import AgentR1RewardLoopWorker as RewardLoopWorker
 from verl.experimental.agent_loop.agent_loop import (
     AsyncLLMServerManager,
     DictConfigWrap,
