@@ -1,13 +1,9 @@
 <h1 align="center">CAPO: Critic-Guided Action-Aligned Policy Optimization<br>for Advancing LLM Agent Capabilities</h1>
 
 <p align="center">
-  <a href="https://arxiv.org/abs/2604.18401"><img src="https://img.shields.io/badge/arXiv-2604.18401-b31b1b" alt="arXiv 2604.18401"></a>
+  <a href="https://arxiv.org/pdf/2604.18401v6"><img src="https://img.shields.io/badge/arXiv-2604.18401-b31b1b" alt="arXiv 2604.18401"></a>
   <a href="https://arxiv.org/abs/2604.18401v6"><img src="https://img.shields.io/badge/AAAI-2027-2563eb" alt="AAAI 2027"></a>
-</p>
-
-<p align="center">
-  <a href="https://arxiv.org/pdf/2604.18401v6">📄 Paper</a> ·
-  <a href="data/Agent-R1-data-README.md">📦 Dataset Guide</a>
+  <a href="data/Agent-R1-data-README.md"><img src="https://img.shields.io/badge/Dataset-Guide-0f766e" alt="Dataset Guide"></a>
 </p>
 
 ## 📰 News
