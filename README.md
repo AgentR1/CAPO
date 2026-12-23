@@ -1,90 +1,110 @@
-# CAPO: Critic-Guided Action-Aligned Policy Optimization
+<h1 align="center">🧭 CAPO<br>Critic-Guided Action-Aligned Policy Optimization<br>for Advancing LLM Agent Capabilities</h1>
 
-CAPO is a critic-guided reinforcement learning approach for improving the multi-turn capabilities of LLM agents. Its central premise is simple: agents make decisions through **complete actions**—for example, a response containing reasoning and a tool call—while conventional policy optimization commonly assigns credit and applies updates token by token. CAPO aligns these operations with the action, the unit at which the environment actually changes.
+<p align="center">
+  <a href="https://arxiv.org/abs/2604.18401"><img src="https://img.shields.io/badge/arXiv-2604.18401-b31b1b" alt="arXiv 2604.18401"></a>
+  <a href="https://arxiv.org/abs/2604.18401v6"><img src="https://img.shields.io/badge/AAAI-2027-2563eb" alt="AAAI 2027"></a>
+</p>
 
-📄 **Paper:** [CAPO on arXiv](https://arxiv.org/abs/2604.18401)
+<p align="center">
+  <a href="https://arxiv.org/pdf/2604.18401v6">📄 Paper</a> ·
+  <a href="data/Agent-R1-data-README.md">📦 Dataset Guide</a>
+</p>
 
-> **Action-aligned policy optimization:** estimate credit at action boundaries and update whole actions consistently, while retaining token-level gradient computation.
+## 📰 News
 
-## News
+- **December 23, 2026** · CAPO training code and [four-GPU examples](examples/) are available.
+- **December 16, 2026** · The [v6 paper revision](https://arxiv.org/abs/2604.18401v6) is available.
+- **December 2, 2026** · CAPO was accepted at **AAAI 2027**.
 
-- [2026.12.02] **Our paper CAPO (Critic-Guided Action-Aligned Policy Optimization) has been accepted to AAAI 2027!** Built upon Agent-R1, CAPO introduces action-level credit assignment and action-aware policy optimization to enhance multi-turn LLM agent training. [[Paper](https://arxiv.org/abs/2604.18401)]
+## 🌟 Overview
 
-## The granularity mismatch
+**CAPO** trains multi-turn LLM agents with a critic. An agent acts by producing a complete response, which can contain reasoning and a tool call. CAPO uses that full action as the unit for assigning credit and updating the policy.
 
-In an agent trajectory, an LLM observes a state, generates a complete action, receives an environment response, and then moves to the next state. Tokens are the mechanism used to generate that action; they are not independently executed decisions.
+![Overview of CAPO, including action boundaries, critic-guided credit assignment, and the length-calibrated policy ratio](assets/capo-overview.png)
 
-Token-level optimization can therefore create a mismatch between how agents act and how they are trained. It may assign separate values, advantages, ratios, and clipping decisions to tokens that together form one environmental action. On the other hand, trajectory-level methods can be too coarse: one shared signal cannot distinguish helpful intermediate actions from unhelpful ones in a long interaction.
+## ⚙️ Key Features
 
-![Agent decisions are action-level while conventional optimization is token-level](assets/capo-granularity.png)
+- **Action-level credit assignment.** The critic estimates the state value before each action. Generalized advantage estimation (GAE) runs across interaction steps and gives the tokens in each action a shared advantage.
+- **Length-calibrated policy ratio.** CAPO centers token log-ratios using the batch mean, divides their sum by the square root of action length, and adds the mean back. Each action receives one weight and one clipping decision.
+- **Token-level gradients.** The action-level objective backpropagates through the log-probabilities of the generated tokens.
 
-*Figure 1 from the CAPO paper. The agent acts through complete actions, but conventional optimization often remains token-wise.*
+<details>
+<summary>Why optimize complete actions?</summary>
 
-## CAPO at a glance
+The environment transitions after the agent finishes a response. A single decision can span reasoning, a tool name, and its arguments.
 
-CAPO treats each complete agent response as the decision granularity. It combines two complementary designs:
+![Comparison of complete agent actions and token-wise policy optimization](assets/capo-granularity.png)
 
-1. **Action-level credit assignment.** A critic estimates the value of the state immediately before an action. The resulting advantage evaluates the contribution of that entire action and is propagated across interaction steps, enabling distinct credit for intermediate decisions.
-2. **Action-aware policy updates.** CAPO aggregates token-level policy changes into an action-level ratio. It calibrates this ratio for action length, so that actions of different lengths receive comparable weighting and clipping rather than letting length alone distort the update.
+</details>
 
-![Overview of CAPO](assets/capo-overview.png)
+## 🚀 Quick Start
 
-*Figure 2 from the CAPO paper. CAPO aligns decision granularity, credit assignment, and policy updates around complete actions.*
+### 1. Environment
 
-## Why action alignment matters
+Use a Linux CUDA environment for veRL with Python 3.10, PyTorch 2.8, vLLM 0.11, and a matching FlashAttention build. Install the veRL checkout included in this repository and the ALFWorld runtime. See the [vLLM installation guide](https://docs.vllm.ai/en/v0.11.0/getting_started/installation/gpu.html) and [dependency versions](requirements.txt).
 
-The critic provides a state-aware signal at the point where an agent commits to an action. This lets CAPO distinguish decisions within the same trajectory, including when reward is delayed until the end of an episode. The action-aware ratio then makes the policy update follow the same unit of credit: the complete action.
+```bash
+git clone https://github.com/AgentR1/CAPO.git
+cd CAPO
+python -m pip install --no-deps -e ./verl
+python -m pip install 'alfworld==0.4.2' 'textworld==1.7.0'
+```
 
-These two pieces solve different parts of the problem. Credit assignment determines **which decision** should be reinforced or discouraged; policy updating determines **how strongly and consistently** that decision changes the policy. CAPO jointly aligns both with the agent's interaction loop.
+### 2. Data and model
 
-## Empirical picture
+Place `train.parquet`, `valid_seen.parquet`, `valid_unseen.parquet`, and `games.zip` in `data/alfworld/`, then unpack the game files. The launcher uses `Qwen/Qwen3-4B-Instruct-2507` by default. Set `ALFWORLD_MODEL_PATH` to use a local checkpoint. [Dataset download instructions](data/Agent-R1-data-README.md#download)
 
-The paper evaluates CAPO on multi-hop question answering, academic paper search, and text-based action tasks. Across HotpotQA, RealResearchQuery, ALFWorld, and WebShop, CAPO outperforms the compared reinforcement learning baselines under the reported evaluation protocols.
+```bash
+unzip data/alfworld/games.zip -d data/alfworld
+```
 
-![Main results across question answering, paper search, and text-world tasks](assets/capo-main-results.png)
+### 3. Train and evaluate
+
+Inspect the configuration, then start training with periodic evaluation on four GPUs. The command below uses console logging.
+
+```bash
+bash examples/alfworld/run_capo.sh --cfg job
+
+bash examples/alfworld/run_capo.sh \
+  'trainer.logger=["console"]' \
+  actor_rollout_ref.rollout.trace.backend=null
+```
+
+Explore the training scripts for [HotpotQA](examples/hotpotqa/run_capo.sh), [PaperSearch](examples/papersearch/run_capo.sh), [WebShop](examples/webshop/run_capo.sh), and [ScienceWorld](examples/scienceworld/run_capo.sh).
+
+## 📊 Performance
+
+CAPO leads the compared methods on all metrics in Table 1 for both Qwen3-1.7B and Qwen3-4B-Instruct-2507.
+
+![Table 1 comparing CAPO and baselines on HotpotQA, 2Wiki, MuSiQue, RealResearchQuery, ALFWorld, and WebShop](assets/capo-main-results.png)
 
 *Table 1 from the CAPO paper. Main results across multi-hop QA, academic paper search, ALFWorld, and WebShop.*
 
-The ablations show that both action-level credit assignment and action-aware policy updates contribute: removing either weakens performance, and removing both is particularly harmful.
+<details>
+<summary>Ablation and training dynamics</summary>
 
-![CAPO ablations across four benchmarks](assets/capo-ablation.png)
+Removing either action-level credit assignment or action-aware policy updates reduces performance across the four benchmarks.
 
-*Figure 4 from the CAPO paper. Both action-level credit assignment and action-aware policy updates are important across four agent benchmarks.*
+![CAPO ablations on HotpotQA, RealResearchQuery, ALFWorld, and WebShop](assets/capo-ablation.png)
 
-Training dynamics further show stronger rewards for CAPO on HotpotQA and ALFWorld. The reported critic-loss curves indicate more controlled critic behavior than PPO after the initial updates.
+Training curves compare reward and critic loss on HotpotQA and ALFWorld.
 
-![Training dynamics on HotpotQA and ALFWorld](assets/capo-training-dynamics.png)
+![Training reward and critic loss curves for CAPO and baselines](assets/capo-training-dynamics.png)
 
-*Figure 5 from the CAPO paper. CAPO's training dynamics compared with PPO, GRPO, and GiGPO.*
+</details>
 
-## Contributions
+## Acknowledgement
 
-- Reframes multi-turn LLM-agent optimization around the complete action, the unit that drives an environment transition.
-- Uses a critic to provide action-specific credit across long-horizon interactions.
-- Introduces length-calibrated, action-aware policy updates so variable-length actions are treated consistently.
-- Demonstrates consistent gains across question answering, paper search, and text-world agent tasks.
+CAPO builds on [Agent-R1](https://github.com/AgentR1/Agent-R1) for multi-turn agent training, [veRL](https://github.com/verl-project/verl) for distributed reinforcement learning, and [vLLM](https://github.com/vllm-project/vllm) for rollout generation.
 
-## Training examples
-
-The `examples/<task>/run_capo.sh` launchers use the existing four-GPU task configurations. CAPO is available for
-`alfworld`, `hotpotqa`, `papersearch`, `scienceworld`, and `webshop`. Each launcher uses the task's PPO data and
-environment configuration and accepts Hydra overrides.
-
-The local Agent-R1 package is `agent_r1`, and its training entry point is `python -m agent_r1.main_agent_ppo`.
-
-```bash
-bash examples/alfworld/run_capo.sh
-bash examples/alfworld/run_capo.sh --cfg job
-```
-
-`--cfg job` prints the composed configuration. Prepare the task data and any environment services before training.
-
-## Citation
+## 🔖 Citation
 
 ```bibtex
-@article{wang2026capo,
-  title={CAPO: Critic-Guided Action-Aligned Policy Optimization for Advancing LLM Agent Capabilities},
-  author={Wang, Daoyu and Li, Qingchuan and Cheng, Mingyue and Yu, Shuo and Ouyang, Jie and Liu, Chunli and Wang, Shijin and Liu, Qi and Chen, Enhong},
-  year={2026}
+@inproceedings{wang2027capo,
+  title     = {{CAPO}: Critic-Guided Action-Aligned Policy Optimization for Advancing {LLM} Agent Capabilities},
+  author    = {Wang, Daoyu and Li, Qingchuan and Cheng, Mingyue and Yu, Shuo and Ouyang, Jie
+               and Liu, Chunli and Wang, Shijin and Liu, Qi and Chen, Enhong},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  year      = {2027}
 }
 ```
